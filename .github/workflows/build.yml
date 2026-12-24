@@ -1,0 +1,41 @@
+name: Build Rootless DEB
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install dependencies (ldid, dpkg)
+        run: brew install ldid dpkg
+
+      - name: Setup Theos
+        run: |
+          git clone --recursive https://github.com/theos/theos.git "$HOME/theos"
+          echo "THEOS=$HOME/theos" >> "$GITHUB_ENV"
+
+      - name: Fix line endings and script permissions
+        run: |
+          python3 -c 'p="control"; s=open(p, encoding="utf-8").read().replace("\r\n","\n"); open(p,"w",encoding="utf-8").write(s.rstrip()+"\n")'
+          sed -i '' 's/\r$//' layout/DEBIAN/postinst layout/DEBIAN/postrm
+          chmod 0755 layout/DEBIAN/postinst layout/DEBIAN/postrm
+
+      - name: Build & Package (Rootless)
+        env:
+          THEOS_PACKAGE_SCHEME: rootless
+        run: |
+          make package FINALPACKAGE=1
+
+      - name: Upload .deb artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: FakeCallDemo-rootless-deb
+          path: packages/*.deb
+          
